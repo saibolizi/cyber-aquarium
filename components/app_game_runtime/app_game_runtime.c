@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /* Scene manager for the prism display: a skylight aquarium and LED-dot
  * fireworks, switched with an edge swipe. The physical AI key drops food
- * (single click) or flips the picture 180 degrees (double click); a double
+ * (single click) or mirrors the picture top-to-bottom (double click) for a
+ * prism placed the other way round, so its reflection reads correctly; a double
  * tap on the prism, sensed by the accelerometer, does the single-click action
  * so the prism need not be touched near the key. */
 #include <math.h>
@@ -194,11 +195,12 @@ static void apply_pending(host_state_t *s)
     s->pending = PENDING_NONE;
 }
 
-/* The key's x in logical (content) coordinates: flipping the picture puts
- * the physical key on the other side of the content. */
+/* The key's x in logical (content) coordinates. The flip mirrors only the
+ * vertical axis, so the key keeps its x. */
 static int key_content_x(const host_state_t *s)
 {
-    return s->flipped ? GAME_WIDTH - AI_KEY_SCREEN_X : AI_KEY_SCREEN_X;
+    (void)s;
+    return AI_KEY_SCREEN_X;
 }
 
 static void on_single_click(host_state_t *s)
@@ -280,7 +282,6 @@ static void init_key(host_state_t *s)
 static void on_pointer(host_state_t *s, int x, int y, bool pressed)
 {
     if (s->flipped) {
-        x = GAME_WIDTH - 1 - x;
         y = GAME_HEIGHT - 1 - y;
     }
     if (pressed && !s->touch_down) {
@@ -474,7 +475,11 @@ static void draw_tap_flash(const host_state_t *s)
                     8.0f + 22.0f * t, 0.0f, 2.5f, c);
 }
 
-static void rotate_framebuffer(void)
+/* Prism glass reflects the screen, which mirrors it. A prism facing the
+ * viewer the other way sees the picture upside down; a 180-degree rotation
+ * turns it upright but leaves it mirrored (text reads backwards), so the flip
+ * is a top-to-bottom mirror: upright and readable in the reflection. */
+static void mirror_framebuffer_vertical(void)
 {
     int w = 0, h = 0;
     size_t stride = 0;
@@ -482,14 +487,13 @@ static void rotate_framebuffer(void)
     if (!fb || w <= 0 || h <= 0) {
         return;
     }
-    for (int y = 0; y < (h + 1) / 2; ++y) {
+    for (int y = 0; y < h / 2; ++y) {
         uint16_t *a = fb + (size_t)y * stride;
         uint16_t *b = fb + (size_t)(h - 1 - y) * stride;
-        const int limit = (a == b) ? w / 2 : w;
-        for (int x = 0; x < limit; ++x) {
+        for (int x = 0; x < w; ++x) {
             const uint16_t t = a[x];
-            a[x] = b[w - 1 - x];
-            b[w - 1 - x] = t;
+            a[x] = b[x];
+            b[x] = t;
         }
     }
 }
@@ -537,7 +541,7 @@ static int render(void *value)
         DrawRectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, veil);
     }
     if (s->flipped) {
-        rotate_framebuffer();
+        mirror_framebuffer_vertical();
     }
     EndDrawing();
     return 0;

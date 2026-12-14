@@ -20,7 +20,7 @@ Three "prism hologram" scenes for the ESP-Mosaico board. Put a beam-splitter pri
 | 长按 | 鱼缸换视角；蝴蝶散成粒子 |
 | **双击棱镜** | 投喂 / 换蝴蝶皮肤 / 放一发烟花（由板载加速度计识别敲击，不用碰按键，棱镜不会移位） |
 | 单击 AI 键 | 同"双击棱镜" |
-| 双击 AI 键 | 画面旋转 180°（棱镜反向放置时使用），设置会保存 |
+| 双击 AI 键 | 画面上下镜像（棱镜反向放置时使用，透过棱镜看画面和文字都是正的），设置会保存 |
 
 双击棱镜的识别参数是按实测数据定的：静止噪声约 0.002 g，轻敲 0.05–0.10 g，正常力度 0.15–0.32 g，两下间隔 160–220 ms。阈值和时间窗在 `components/app_game_runtime/tap_probe.c` 开头；把 `private/tap_probe.h` 里的 `TAP_PROBE_OVERLAY` 改为 1 可以显示实时测量面板。
 
