@@ -1,14 +1,15 @@
 # Cyber Aquarium · 赛博鱼缸
 
-在 ESP-Mosaico 开发板上运行的三个"棱镜全息"场景。屏幕上放一块 30mm×30mm 的分光棱镜，黑色部分是透明的，画面会像悬浮在棱镜里一样。
+在 ESP-Mosaico 开发板上运行的三个"棱镜全息"场景。屏幕上放一块分光棱镜，黑色部分是透明的，画面会像悬浮在棱镜里一样。
 
-Three "prism hologram" scenes for the ESP-Mosaico board. Put a 30 mm beam-splitter prism on the screen: black is transparent, so the picture appears to float inside the glass.
+Three "prism hologram" scenes for the ESP-Mosaico board. Put a beam-splitter prism on the screen: black is transparent, so the picture appears to float inside the glass.
 
-| 场景 | 内容 |
-|---|---|
-| 赛博鱼缸 Aquarium | 天窗式鱼缸，鱼群、焦散光、光束，可以投喂；长按切换正面 / 背面视角 |
-| 全息蝴蝶 Butterfly | 三种皮肤：玻璃、X 光 HUD、全息故障风；长按散成粒子再聚回 |
-| 像素烟花 Fireworks | 40×40 LED 点阵烟花，四种爆炸形态 |
+| 赛博鱼缸 Aquarium | 全息蝴蝶 Butterfly | 像素烟花 Fireworks |
+|:---:|:---:|:---:|
+| <img src="docs/aquarium.png" width="240" alt="Aquarium"> | <img src="docs/butterfly.png" width="240" alt="Butterfly"> | <img src="docs/fireworks.png" width="240" alt="Fireworks"> |
+| 天窗式鱼缸，鱼群、焦散光、光束，可以投喂；长按切换正面 / 背面视角 | 三种皮肤：玻璃、X 光 HUD、全息故障风；长按散成粒子再聚回 | 40×40 LED 点阵烟花，四种爆炸形态 |
+
+<sub>截图来自开发板屏幕（未放棱镜）。Screenshots captured from the board's display, without the prism.</sub>
 
 ## 操作 Controls
 
