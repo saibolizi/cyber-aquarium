@@ -1,0 +1,11 @@
+{
+  "schema": "raylib-lite-game-sim/v1",
+  "sources": [
+    "main/game_entry.c",
+    "components/app_game/app_game.c",
+    "components/app_game_runtime/app_game_runtime.c",
+    "components/app_game_runtime/aquarium.c",
+    "components/app_game_runtime/butterfly.c",
+    "components/app_game_runtime/tap_probe.c"
+  ]
+}
