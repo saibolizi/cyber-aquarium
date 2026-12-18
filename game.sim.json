@@ -6,6 +6,7 @@
     "components/app_game_runtime/app_game_runtime.c",
     "components/app_game_runtime/aquarium.c",
     "components/app_game_runtime/butterfly.c",
+    "components/app_game_runtime/icefish.c",
     "components/app_game_runtime/tap_probe.c"
   ]
 }

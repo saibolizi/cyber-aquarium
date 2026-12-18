@@ -1,8 +1,8 @@
 # Cyber Aquarium · 赛博鱼缸
 
-在 ESP-Mosaico 开发板上运行的三个"棱镜全息"场景。屏幕上放一块分光棱镜，黑色部分是透明的，画面会像悬浮在棱镜里一样。
+在 ESP-Mosaico 开发板上运行的四个"棱镜全息"场景。屏幕上放一块分光棱镜，黑色部分是透明的，画面会像悬浮在棱镜里一样。
 
-Three "prism hologram" scenes for the ESP-Mosaico board. Put a beam-splitter prism on the screen: black is transparent, so the picture appears to float inside the glass.
+Four "prism hologram" scenes for the ESP-Mosaico board. Put a beam-splitter prism on the screen: black is transparent, so the picture appears to float inside the glass.
 
 | 赛博鱼缸 Aquarium | 全息蝴蝶 Butterfly | 像素烟花 Fireworks |
 |:---:|:---:|:---:|
@@ -10,6 +10,12 @@ Three "prism hologram" scenes for the ESP-Mosaico board. Put a beam-splitter pri
 | 天窗式鱼缸，鱼群、焦散光、光束，可以投喂；长按切换正面 / 背面视角 | 三种皮肤：玻璃、X 光 HUD、全息故障风；长按散成粒子再聚回 | 40×40 LED 点阵烟花，四种爆炸形态 |
 
 <sub>截图来自开发板屏幕（未放棱镜）。Screenshots captured from the board's display, without the prism.</sub>
+
+第四个场景「冰块金鱼」：两条大尾巴金鱼在冰块间游动，背景和金鱼都是 AI（GPT）生成的图片，全分辨率直接画；金鱼游出屏幕后在屏幕外掉头再游回来，始终至少有一条在画面里；约 40 个气泡从底部一直飘到顶，部分从鱼前面经过；手指拖动金鱼会跟过来，单击 AI 键 / 双击棱镜让金鱼冲刺并冒一串气泡。场景顺序：鱼缸 → 冰块金鱼 → 蝴蝶 → 烟花。
+
+鱼缸按 240×240 绘制、放大两倍显示，计算量只有全分辨率的四分之一，在板子上更流畅。鱼缸里是约 15 条细长的观赏鱼（以橙、金、红为主）。
+
+A fourth scene, Goldfish on Ice, shows two veil-tailed goldfish among ice cubes on pale blue water. Scene order: aquarium, goldfish on ice, butterfly, fireworks. The background and goldfish are AI-generated (GPT) pictures, drawn at full resolution. The aquarium draws at 240×240 and is doubled onto the screen for a smoother frame rate on the board.
 
 ## 操作 Controls
 
@@ -44,7 +50,8 @@ python mosaico.py iris system-update --project projects/pixel_fireworks    # 安
 ## 目录 Layout
 
 - `components/app_game_runtime/`：场景管理、输入、渲染
-  - `aquarium.c`：赛博鱼缸
+  - `aquarium.c`：赛博鱼缸（半分辨率绘制，输出时放大两倍）
+  - `icefish.c`：冰块金鱼（全分辨率，背景和金鱼贴图在 `private/icefish_assets.h`，由 `tools/make_icefish_assets.py` 生成；金鱼贴图 `tools/icefish_sprite.png` 由 `tools/cut_icefish_sprite.py` 抠出）
   - `butterfly.c`：全息蝴蝶
   - `tap_probe.c`：双击棱镜识别
   - `app_game_runtime.c`：场景切换、触摸 / 按键 / 加速度计输入、淡入淡出、翻转

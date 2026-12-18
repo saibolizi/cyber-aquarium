@@ -11,7 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define RES AQ_RES
+/* Rendered at half the screen size and doubled in the blit: the board's CPU
+ * cannot shade 480x480 pixels per frame at a smooth rate. */
+#define RES (AQ_RES / 2)
 #define NPIX (RES * RES)
 #define SCALE ((float)RES / 240.0f)
 #define FOCAL (150.0f * SCALE)
@@ -31,8 +33,8 @@
 #define MIRROR_Z 1.65f   /* back view mirrors the tank about this depth */
 #define ROOM_H (FLOOR_Y - CEIL_Y)
 
-#define FISH_COUNT 44
-#define POOL_FISH_COUNT 20
+#define FISH_COUNT 15
+#define POOL_FISH_COUNT 3
 #define FOOD_MAX 36
 #define FOOD_PER_DROP 8
 #define RIPPLE_MAX 4
@@ -483,14 +485,14 @@ static const float PALETTE[8][3] = {
 static uint8_t pick_color(aquarium_t *a, bool pool)
 {
     /* Room fish follow the reference mix; pool fish are mostly warm. */
-    static const uint8_t room_mix[16] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 7};
+    static const uint8_t room_mix[16] = {0, 0, 0, 0, 0, 1, 1, 1, 3, 3, 3, 6, 2, 4, 7, 5};
     static const uint8_t pool_mix[8] = {0, 0, 0, 1, 1, 3, 6, 2};
     return pool ? pool_mix[rnd(a) & 7] : room_mix[rnd(a) & 15];
 }
 
 static void fish_target(aquarium_t *a, fish_t *f)
 {
-    const bool beam = (rnd(a) & 3) != 0;
+    const bool beam = (rnd(a) & 1) != 0;
     f->tx = beam ? frand(a, -0.45f, 0.45f) : frand(a, -0.8f, 0.8f);
     f->ty = frand(a, -0.82f, 0.45f);
     f->tz = beam ? frand(a, 1.3f, 2.0f) : frand(a, 1.25f, 2.1f);
@@ -513,7 +515,7 @@ static void init_fish(aquarium_t *a)
         f->y = frand(a, -0.8f, 0.4f);
         f->z = frand(a, 1.15f, 2.15f);
         f->base = frand(a, 0.0055f, 0.0095f);
-        f->size = (rnd(a) % 9 == 0) ? frand(a, 0.2f, 0.24f) : frand(a, 0.13f, 0.18f);
+        f->size = (rnd(a) % 5 == 0) ? frand(a, 0.3f, 0.36f) : frand(a, 0.22f, 0.29f);
         f->phase = frand(a, 0.0f, 6.28f);
         const float ang = frand(a, 0.0f, 6.28f);
         f->vx = cosf(ang) * f->base;
@@ -530,7 +532,7 @@ static void init_fish(aquarium_t *a)
         f->x = frand(a, -0.9f, 0.9f);
         f->z = frand(a, 1.05f, 2.15f);
         f->base = frand(a, 0.004f, 0.008f);
-        f->size = frand(a, 0.15f, 0.22f);
+        f->size = frand(a, 0.24f, 0.3f);
         f->phase = frand(a, 0.0f, 6.28f);
         f->color = pick_color(a, true);
         pool_target(a, f);
@@ -751,10 +753,11 @@ static inline void blend_rgb(uint8_t *p, float r, float g, float b, float alpha)
     put_rgb(p, p[0] * keep + r * alpha, p[1] * keep + g * alpha, p[2] * keep + b * alpha);
 }
 
-/* Draws one fish between projected head and tail points. `width` is the
- * on-screen body height in pixels. Edges are anti-aliased by an approximate
- * signed distance; the body is shaded lighter on its upper side and along
- * its spine, and larger fish get an eye. */
+/* Draws one slender fish between projected head and tail points. `width`
+ * is the on-screen body height in pixels. The body is a spindle with a thin
+ * tail stalk, a large forked tail and translucent dorsal / belly fins. It is
+ * darker along the back, paler on the belly, with a soft highlight stripe;
+ * edges are anti-aliased by approximate signed distance. */
 static void draw_fish(aquarium_t *a, float hx, float hy, float tx, float ty, float width,
                       float phase, rgb_t c, int mask)
 {
@@ -765,20 +768,21 @@ static void draw_fish(aquarium_t *a, float hx, float hy, float tx, float ty, flo
         dx = ax / len;
         dy = ay / len;
     }
-    if (width < 2.0f) {
-        width = 2.0f;
+    if (width < 1.2f) {
+        width = 1.2f;
     }
-    len = fmaxf(len, width * 1.6f);
+    len = fmaxf(len, width * 2.2f);
     const float cx = (hx + tx) * 0.5f, cy = (hy + ty) * 0.5f;
-    const float rad = fmaxf(len * 0.56f, width * 0.8f) + 2.0f;
+    const float rad = fmaxf(len * 0.56f, width * 1.1f) + 2.0f;
     const int x0 = (int)fmaxf(0.0f, floorf(cx - rad)), x1 = (int)fminf(RES - 1.0f, ceilf(cx + rad));
     const int y0 = (int)fmaxf(0.0f, floorf(cy - rad)), y1 = (int)fminf(RES - 1.0f, ceilf(cy + rad));
     const float inv_len = 1.0f / len, inv_w = 1.0f / width;
     /* Which side of the body axis faces screen-up. */
     const float up = dx >= 0.0f ? -1.0f : 1.0f;
-    const float body_px = fminf(0.4f * len, 0.5f * width);
-    const bool eye = width >= 7.0f;
-    const float eye_r = fmaxf(1.0f, width * 0.085f);
+    const bool eye = width >= 3.0f;
+    const float eye_r = fmaxf(0.55f, width * 0.11f);
+    /* Fins are paler and partly see-through. */
+    const rgb_t fin = {c.r * 0.8f + 0.2f, c.g * 0.8f + 0.16f, c.b * 0.8f + 0.12f};
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             const int idx = y * RES + x;
@@ -787,53 +791,91 @@ static void draw_fish(aquarium_t *a, float hx, float hy, float tx, float ty, flo
             }
             const float px = (float)x + 0.5f - cx, py = (float)y + 0.5f - cy;
             const float an = (px * dx + py * dy) * inv_len;
-            if (an < -0.58f || an > 0.56f) {
+            if (an < -0.52f || an > 0.52f) {
                 continue;
             }
             float bn = (-px * dy + py * dx) * inv_w;
-            bn -= 0.15f * lsin(phase - an * 5.0f) * (0.55f - an);
+            /* Swim wave: grows toward the tail. */
+            bn -= 0.22f * lsin(phase - an * 6.0f) * (0.5f - an) * (0.5f - an);
+            const float sb = bn * up; /* + toward the back */
             const float abn = fabsf(bn);
 
-            float body_a = 0.0f, shade = 0.0f;
-            const float e = (an - 0.1f) / 0.4f;
-            if (e > -1.12f && e < 1.12f) {
-                const float taper = e < 0.0f ? 0.78f + 0.22f * (1.0f + fmaxf(e, -1.0f)) : 1.0f;
-                const float nb = bn / (0.5f * taper);
-                const float r = sqrtf(e * e + nb * nb);
-                body_a = clampf((1.0f - r) * body_px * taper + 0.5f, 0.0f, 1.0f);
-                if (body_a > 0.0f) {
-                    const float hw = 0.5f * taper * sqrtf(fmaxf(1.0f - e * e, 0.01f));
-                    const float across = clampf(bn * up / hw, -1.0f, 1.0f);
-                    shade = 0.8f + 0.2f * (1.0f - fminf(abn / hw, 1.0f)) + 0.16f * across;
+            /* Body half-height along the axis (body spans an -0.24..0.5). */
+            float h = 0.0f;
+            if (an > -0.26f) {
+                float u = (an + 0.24f) * (1.0f / 0.74f);
+                u = clampf(u, 0.0f, 1.0f);
+                u = u * (1.3f - 0.3f * u); /* fullest just ahead of the middle */
+                h = 0.5f * lsin(3.14159f * u);
+                h = fmaxf(h, 0.08f);
+                if (an > 0.49f) {
+                    h = 0.0f;
                 }
             }
-            float tail_a = 0.0f;
-            if (an < -0.18f) {
-                const float tt = (-0.2f - an) / 0.3f;
-                const float thw = 0.07f + 0.43f * fmaxf(tt, 0.0f);
-                tail_a = clampf((thw - abn) * width + 0.5f, 0.0f, 1.0f);
-                tail_a *= clampf((an + 0.5f) * len + 0.5f, 0.0f, 1.0f);
-                if (tt > 0.6f) {
-                    tail_a *= clampf((abn - (tt - 0.6f) * 0.7f) * width + 0.5f, 0.0f, 1.0f);
+            float body_a = 0.0f;
+            if (h > 0.0f) {
+                body_a = clampf((h - abn) * width + 0.5f, 0.0f, 1.0f);
+                body_a *= clampf((0.5f - an) * len + 0.5f, 0.0f, 1.0f);
+            }
+
+            /* Forked tail fan. */
+            float fin_a = 0.0f;
+            if (an < -0.17f) {
+                const float t = (-0.17f - an) * (1.0f / 0.33f);
+                const float thw = 0.08f + 0.62f * t;
+                float ta = clampf((thw - abn) * width + 0.5f, 0.0f, 1.0f);
+                ta *= clampf((an + 0.5f) * len + 0.5f, 0.0f, 1.0f);
+                if (t > 0.4f) {
+                    ta *= clampf((abn - (t - 0.4f) * 0.95f) * width + 0.5f, 0.0f, 1.0f);
                 }
-                tail_a *= 0.9f;
+                fin_a = fmaxf(fin_a, ta * (0.92f - 0.3f * t));
             }
-            float alpha, k;
-            if (body_a >= tail_a) {
-                alpha = body_a;
-                k = shade;
-            } else {
-                alpha = tail_a;
-                k = 0.74f;
+            /* Dorsal fin on the back, belly fins underneath. */
+            if (an > -0.14f && an < 0.24f && sb > 0.0f) {
+                const float f = 0.2f * lsin(3.14159f * (an + 0.14f) * (1.0f / 0.38f)) * (0.6f + (0.24f - an));
+                fin_a = fmaxf(fin_a, clampf((h + f - sb) * width + 0.5f, 0.0f, 1.0f) * 0.7f);
             }
+            if (an > -0.16f && an < 0.18f && sb < 0.0f) {
+                const float fa = an < 0.02f ? (an + 0.16f) * (1.0f / 0.18f) : (0.18f - an) * (1.0f / 0.16f);
+                const float f = 0.12f * fa;
+                fin_a = fmaxf(fin_a, clampf((h + f + sb) * width + 0.5f, 0.0f, 1.0f) * 0.6f);
+            }
+
+            const float alpha = fmaxf(body_a, fin_a);
             if (alpha <= 0.0f) {
                 continue;
             }
-            float r = c.r * k, g = c.g * k, b = c.b * k;
-            if (eye) {
-                const float ea = (an - 0.34f) * len, eb = (bn - up * 0.1f) * width;
+            float r, g, b;
+            if (body_a >= fin_a) {
+                const float across = clampf(sb / fmaxf(h, 0.08f), -1.0f, 1.0f);
+                /* Darker back, pale belly, highlight stripe above the middle. */
+                const float k = 0.78f + 0.12f * (1.0f - across) * 0.5f + 0.18f * fmaxf(0.0f, 0.5f - fabsf(across - 0.25f) * 2.0f);
+                const float belly = 0.45f * fmaxf(0.0f, -across - 0.2f);
+                r = c.r * k * (1.0f - belly) + 1.0f * belly;
+                g = c.g * k * (1.0f - belly) + 0.95f * belly;
+                b = c.b * k * (1.0f - belly) + 0.86f * belly;
+                if (across > 0.55f) {
+                    const float d = 1.0f - 0.25f * (across - 0.55f);
+                    r *= d;
+                    g *= d;
+                    b *= d;
+                }
+                /* Gill line. */
+                const float gl = 1.0f - 0.25f * clampf(1.0f - fabsf(an - 0.3f) * len * 0.9f, 0.0f, 1.0f);
+                r *= gl;
+                g *= gl;
+                b *= gl;
+            } else {
+                /* Fins: faint rays along their length. */
+                const float ray = 0.88f + 0.12f * lsin(bn * 38.0f);
+                r = fin.r * ray;
+                g = fin.g * ray;
+                b = fin.b * ray;
+            }
+            if (eye && body_a > 0.0f) {
+                const float ea = (an - 0.39f) * len, eb = (sb - 0.1f) * width;
                 const float ed = sqrtf(ea * ea + eb * eb);
-                const float dark = clampf(eye_r - ed + 0.5f, 0.0f, 1.0f) * 0.85f;
+                const float dark = clampf(eye_r - ed + 0.5f, 0.0f, 1.0f) * 0.9f;
                 r *= 1.0f - dark;
                 g *= 1.0f - dark;
                 b *= 1.0f - dark * 0.8f;
@@ -902,7 +944,7 @@ static void render_pool_fish(aquarium_t *a)
         }
         const float *pc = PALETTE[f->color];
         const rgb_t c = {pc[0] * 0.78f + 0.12f, pc[1] * 0.78f + 0.2f, pc[2] * 0.78f + 0.24f};
-        draw_fish(a, sx0, sy0, sx1, sy1, f->size * 0.34f * FOCAL / f->z, f->phase, c, K_WATER);
+        draw_fish(a, sx0, sy0, sx1, sy1, f->size * 0.22f * FOCAL / f->z, f->phase, c, K_WATER);
     }
 }
 
@@ -962,7 +1004,7 @@ static void render_shadows(aquarium_t *a)
         float len = fmaxf(sqrtf(ax * ax + ay * ay), 1.0f);
         ax /= len;
         ay /= len;
-        const float wid = fmaxf(f->size * 0.13f * spread * FOCAL / fz, 0.8f);
+        const float wid = fmaxf(f->size * 0.08f * spread * FOCAL / fz, 0.8f);
         const float strength = 0.5f * (1.0f - 0.45f * drop / ROOM_H);
         const float rad = len + 1.5f;
         for (int y = (int)(sy - rad); y <= (int)(sy + rad); ++y) {
@@ -1063,15 +1105,15 @@ static void render_room_fish(aquarium_t *a)
             || !project(x - vx * h, f->y - vy * h, z - vz * h, &tx, &ty)) {
             continue;
         }
-        const float lit = 0.72f + 0.5f * light_column(x, f->y, z, 0.15f);
-        const float fg = clampf((z - 1.05f) / 1.5f, 0.0f, 0.5f);
+        const float lit = 0.88f + 0.35f * light_column(x, f->y, z, 0.15f);
+        const float fg = clampf((z - 1.1f) / 1.6f, 0.0f, 0.28f);
         const float *pc = PALETTE[f->color];
         const rgb_t c = {
             pc[0] * lit * (1.0f - fg) + fog.r * fg,
             pc[1] * lit * (1.0f - fg) + fog.g * fg,
             pc[2] * lit * (1.0f - fg) + fog.b * fg,
         };
-        draw_fish(a, hx, hy, tx, ty, f->size * 0.36f * FOCAL / z, f->phase, c, -1);
+        draw_fish(a, hx, hy, tx, ty, f->size * 0.23f * FOCAL / z, f->phase, c, -1);
     }
 }
 
@@ -1166,10 +1208,14 @@ void aquarium_blit(const aquarium_t *a, uint16_t *fb, size_t stride)
     }
     for (int y = 0; y < RES; ++y) {
         const uint8_t *src = a->frame + (size_t)y * RES * 3;
-        const uint8_t *d = bayer[y & 3];
-        uint16_t *row = fb + (size_t)y * stride;
+        const uint8_t *d0 = bayer[(2 * y) & 3], *d1 = bayer[(2 * y + 1) & 3];
+        uint16_t *row0 = fb + (size_t)(2 * y) * stride, *row1 = row0 + stride;
         for (int x = 0; x < RES; ++x, src += 3) {
-            row[x] = pack565(src, d[x & 3]);
+            const int X = 2 * x;
+            row0[X] = pack565(src, d0[X & 3]);
+            row0[X + 1] = pack565(src, d0[(X + 1) & 3]);
+            row1[X] = pack565(src, d1[X & 3]);
+            row1[X + 1] = pack565(src, d1[(X + 1) & 3]);
         }
     }
 }

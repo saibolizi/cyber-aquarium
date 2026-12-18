@@ -14,22 +14,26 @@
 #include "../app_game/include/app_game.h"
 #include "private/aquarium.h"
 #include "private/butterfly.h"
+#include "private/icefish.h"
 #include "private/game_config.h"
 #include "private/tap_probe.h"
 #include "raylib_lite_raylib.h"
 
 #ifdef ESP_PLATFORM
 #include "driver/gpio.h"
+#include "esp_log.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #endif
 
-enum { SCENE_AQUARIUM, SCENE_BUTTERFLY, SCENE_FIREWORKS, SCENE_COUNT };
+enum { SCENE_AQUARIUM, SCENE_ICEFISH, SCENE_BUTTERFLY, SCENE_FIREWORKS, SCENE_COUNT };
 enum { PENDING_NONE, PENDING_NEXT_SCENE, PENDING_PREV_SCENE, PENDING_VIEW };
 
 typedef struct {
     app_game_handle_t fireworks;
     aquarium_t *aquarium;
     butterfly_t *butterfly;
+    icefish_t *icefish;
     uint32_t tick;
     uint8_t scene;
     bool flipped;
@@ -59,6 +63,9 @@ typedef struct {
     bool tap_pending;      /* a double tap waits for the next update */
     uint8_t tap_flash;     /* feedback ring countdown */
     uint32_t prism_taps;
+
+    int64_t perf_sum_us, perf_last_us, perf_gap_sum_us;
+    uint32_t perf_frames;
 } host_state_t;
 
 /* ------------------------------------------------------------ fireworks */
@@ -183,6 +190,7 @@ static void apply_pending(host_state_t *s)
         s->dots = DOTS_TICKS;
         aquarium_set_touch(s->aquarium, false, 0.0f, 0.0f);
         butterfly_set_touch(s->butterfly, false, 0.0f, 0.0f);
+        icefish_set_touch(s->icefish, false, 0.0f, 0.0f);
         app_game_set_pointer(s->fireworks, 0, 0, false);
         prefs_save(s);
         break;
@@ -210,6 +218,8 @@ static void on_single_click(host_state_t *s)
         aquarium_drop_food(s->aquarium, (float)key_content_x(s) / GAME_WIDTH);
     } else if (s->scene == SCENE_BUTTERFLY) {
         butterfly_next_skin(s->butterfly);
+    } else if (s->scene == SCENE_ICEFISH) {
+        icefish_click(s->icefish, (float)key_content_x(s) / GAME_WIDTH);
     } else {
         app_game_set_pointer(s->fireworks, key_content_x(s), GAME_HEIGHT / 3, true);
         app_game_set_pointer(s->fireworks, key_content_x(s), GAME_HEIGHT / 3, false);
@@ -308,6 +318,7 @@ static void on_pointer(host_state_t *s, int x, int y, bool pressed)
         }
         aquarium_set_touch(s->aquarium, false, 0.0f, 0.0f);
         butterfly_set_touch(s->butterfly, false, 0.0f, 0.0f);
+        icefish_set_touch(s->icefish, false, 0.0f, 0.0f);
         app_game_set_pointer(s->fireworks, x, y, false);
         return;
     } else {
@@ -320,6 +331,8 @@ static void on_pointer(host_state_t *s, int x, int y, bool pressed)
         aquarium_set_touch(s->aquarium, true, (float)x / GAME_WIDTH, (float)y / GAME_HEIGHT);
     } else if (s->scene == SCENE_BUTTERFLY) {
         butterfly_set_touch(s->butterfly, true, (float)x / GAME_WIDTH, (float)y / GAME_HEIGHT);
+    } else if (s->scene == SCENE_ICEFISH) {
+        icefish_set_touch(s->icefish, true, (float)x / GAME_WIDTH, (float)y / GAME_HEIGHT);
     } else {
         app_game_set_pointer(s->fireworks, x, y, true);
     }
@@ -352,11 +365,14 @@ static int initialize(void *value, const char *asset_root)
     }
     state->aquarium = aquarium_create(0x5eed1234U);
     state->butterfly = butterfly_create(0xb077e4f1U);
-    if (!state->aquarium || !state->butterfly) {
+    state->icefish = icefish_create(0x1cef15edU);
+    if (!state->aquarium || !state->butterfly || !state->icefish) {
         aquarium_destroy(state->aquarium);
         butterfly_destroy(state->butterfly);
+        icefish_destroy(state->icefish);
         state->aquarium = NULL;
         state->butterfly = NULL;
+        state->icefish = NULL;
         app_game_destroy(&state->fireworks);
         return -1;
     }
@@ -376,6 +392,8 @@ static void shutdown(void *value)
     state->aquarium = NULL;
     butterfly_destroy(state->butterfly);
     state->butterfly = NULL;
+    icefish_destroy(state->icefish);
+    state->icefish = NULL;
     app_game_destroy(&state->fireworks);
 }
 
@@ -443,6 +461,8 @@ static void update(void *value)
         aquarium_update(s->aquarium);
     } else if (s->scene == SCENE_BUTTERFLY) {
         butterfly_update(s->butterfly);
+    } else if (s->scene == SCENE_ICEFISH) {
+        icefish_update(s->icefish);
     } else {
         app_game_update(s->fireworks);
     }
@@ -498,10 +518,34 @@ static void mirror_framebuffer_vertical(void)
     }
 }
 
+#ifdef ESP_PLATFORM
+/* Logs the frame rate every PERF_FRAMES frames on the board. */
+#define PERF_FRAMES 150
+static void perf_note(host_state_t *s, int64_t t0)
+{
+    static const char *const NAMES[SCENE_COUNT] = {"aquarium", "icefish", "butterfly", "fireworks"};
+    const int64_t t1 = esp_timer_get_time();
+    if (s->perf_last_us) {
+        s->perf_gap_sum_us += t0 - s->perf_last_us;
+    }
+    s->perf_last_us = t0;
+    s->perf_sum_us += t1 - t0;
+    if (++s->perf_frames == PERF_FRAMES) {
+        ESP_LOGI("perf", "scene=%s render_avg=%lldus fps=%.1f", NAMES[s->scene], s->perf_sum_us / PERF_FRAMES,
+                 PERF_FRAMES * 1.0e6 / (double)(s->perf_gap_sum_us ? s->perf_gap_sum_us : 1));
+        s->perf_frames = 0;
+        s->perf_sum_us = s->perf_gap_sum_us = 0;
+    }
+}
+#endif
+
 static int render(void *value)
 {
+#ifdef ESP_PLATFORM
+    const int64_t perf_t0 = esp_timer_get_time();
+#endif
     host_state_t *s = value;
-    if (!s->fireworks || !s->aquarium || !s->butterfly) {
+    if (!s->fireworks || !s->aquarium || !s->butterfly || !s->icefish) {
         return -1;
     }
     BeginDrawing();
@@ -529,6 +573,16 @@ static int render(void *value)
         } else {
             ClearBackground(FW_BACKGROUND);
         }
+    } else if (s->scene == SCENE_ICEFISH) {
+        int w = 0, h = 0;
+        size_t stride = 0;
+        uint16_t *fb = raylib_lite_raylib_get_framebuffer(&w, &h, &stride);
+        if (fb && w >= IF_RES && h >= IF_RES) {
+            icefish_render(s->icefish);
+            icefish_blit(s->icefish, fb, stride);
+        } else {
+            ClearBackground(FW_BACKGROUND);
+        }
     } else {
         ClearBackground(FW_BACKGROUND);
         draw_led_grid(app_game_light(s->fireworks));
@@ -544,6 +598,9 @@ static int render(void *value)
         mirror_framebuffer_vertical();
     }
     EndDrawing();
+#ifdef ESP_PLATFORM
+    perf_note(s, perf_t0);
+#endif
     return 0;
 }
 
@@ -573,7 +630,7 @@ static int state_json(const void *value, char *output, size_t capacity)
     const app_game_snapshot_t fw = app_game_read(s->fireworks);
     const aquarium_stats_t aq = aquarium_stats(s->aquarium);
     const butterfly_stats_t bf = butterfly_stats(s->butterfly);
-    static const char *const SCENE_NAMES[SCENE_COUNT] = {"aquarium", "butterfly", "fireworks"};
+    static const char *const SCENE_NAMES[SCENE_COUNT] = {"aquarium", "icefish", "butterfly", "fireworks"};
     int size = snprintf(output, capacity,
                         "{\"phase\":\"%s\",\"tick\":%lu,\"scene\":\"%s\",\"flipped\":%s,"
                         "\"back_view\":%s,\"touch\":%s,\"fish\":%u,\"food\":%u,\"ripples\":%u,"
